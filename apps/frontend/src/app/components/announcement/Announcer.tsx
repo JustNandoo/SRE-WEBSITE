@@ -1,9 +1,10 @@
 "use client";
 
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Poppins } from "next/font/google";
 import localFont from "next/font/local";
+import type { AnnouncementReleaseState } from "@/lib/finalAnnouncement";
 
 const poppins = Poppins({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--announcement-body" });
 const akira = localFont({ src: "../../fonts/Akira.otf", variable: "--announcement-heading", display: "swap" });
@@ -98,7 +99,9 @@ function Celebration() {
   return <canvas ref={ref} className="celebration-canvas" aria-hidden="true" />;
 }
 
-export default function Announcer({ org }: { org: Org }) {
+export default function Announcer({ org, initialReleaseState }: { org: Org; initialReleaseState: AnnouncementReleaseState }) {
+  const [releaseState, setReleaseState] = useState(initialReleaseState);
+  const [refreshing, setRefreshing] = useState(false);
   const [phase, setPhase] = useState<Phase>("idle");
   const [name, setName] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
@@ -111,6 +114,41 @@ export default function Announcer({ org }: { org: Org }) {
   const request = useRef<AbortController | null>(null);
   const generation = useRef(0);
   const submitting = useRef(false);
+  const statusRequest = useRef<AbortController | null>(null);
+
+  const refreshReleaseState = useCallback(async () => {
+    statusRequest.current?.abort();
+    const controller = new AbortController();
+    statusRequest.current = controller;
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    setRefreshing(true);
+    try {
+      const response = await fetch("/api/announcement/status", { cache: "no-store", signal: controller.signal });
+      const data = await response.json();
+      if (statusRequest.current !== controller) return;
+      const next: AnnouncementReleaseState = response.ok && ["released", "closed"].includes(data.state) ? data.state : "unavailable";
+      setReleaseState(next);
+      if (next !== "released") {
+        generation.current++; request.current?.abort(); submitting.current = false;
+        setPhase("idle"); setResult(null); setNotice(null);
+      }
+    } catch {
+      if (statusRequest.current === controller) {
+        setReleaseState("unavailable"); generation.current++; request.current?.abort();
+        submitting.current = false; setPhase("idle"); setResult(null);
+      }
+    } finally {
+      clearTimeout(timeout);
+      if (statusRequest.current === controller) setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = setInterval(refreshReleaseState, 20000);
+    const visible = () => { if (document.visibilityState === "visible") refreshReleaseState(); };
+    document.addEventListener("visibilitychange", visible);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", visible); statusRequest.current?.abort(); statusRequest.current = null; };
+  }, [refreshReleaseState]);
 
   useEffect(() => () => { generation.current++; request.current?.abort(); }, []);
   useEffect(() => {
@@ -139,6 +177,7 @@ export default function Announcer({ org }: { org: Org }) {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (releaseState !== "released") return;
     if (submitting.current) return;
     const fullName = name.trim();
     if (fullName.length < 2) { setNotice("Tulis nama lengkap minimal 2 karakter."); input.current?.focus(); return; }
@@ -155,6 +194,9 @@ export default function Announcer({ org }: { org: Org }) {
       const data = await response.json();
       await pause(Math.max(0, (reducedMotion ? 150 : 2100) - (Date.now() - started)));
       if (run !== generation.current) return;
+      if (data.status === "unreleased") {
+        setReleaseState("closed"); setPhase("idle"); setResult(null); return;
+      }
       if (!response.ok) throw new Error("request failed");
       if (data.status === "not_found") {
         setNotice("Data tidak ditemukan. Periksa kembali nama lengkapmu sesuai data pendaftaran, lalu coba lagi.");
@@ -185,7 +227,15 @@ export default function Announcer({ org }: { org: Org }) {
       <div className="announcement-shell">
         <div className="entry-masthead"><span>SRE PENS / OPEN RECRUITMENT</span><span>2026 — 2027</span></div>
         <AnimatePresence mode="wait" initial={false}>
-          {phase === "idle" && <motion.section key="entry" className="entry" aria-labelledby="announcement-title" {...panel} onAnimationComplete={() => { if (notice) input.current?.focus({ preventScroll: true }); }}>
+          {releaseState !== "released" && <motion.section key="closed" className="entry" {...panel} aria-labelledby="announcement-closed-title">
+            <header className="entry-header">
+              <p className="entry-eyebrow">PENGUMUMAN HASIL WAWANCARA</p>
+              <h1 id="announcement-closed-title" className="entry-title">{releaseState === "closed" ? <>BELUM<br /><span>DIRILIS.</span></> : <>BELUM<br /><span>TERSEDIA.</span></>}</h1>
+              <p className="entry-description" role="status">{releaseState === "closed" ? "Pengumuman belum dirilis. Hasil penerimaan anggota SRE PENS akan tersedia di halaman ini setelah diumumkan oleh panitia." : "Pengumuman belum dapat diakses saat ini. Silakan periksa kembali beberapa saat lagi."}</p>
+            </header>
+            <button type="button" className="entry-submit" disabled={refreshing} onClick={refreshReleaseState}><span>{refreshing ? "Memeriksa pengumuman" : "Periksa pengumuman"}</span><Arrow /></button>
+          </motion.section>}
+          {releaseState === "released" && phase === "idle" && <motion.section key="entry" className="entry" aria-labelledby="announcement-title" {...panel} onAnimationComplete={() => { if (notice) input.current?.focus({ preventScroll: true }); }}>
             <header className="entry-header">
               <p className="entry-eyebrow">PENGUMUMAN AKHIR</p>
               <h1 id="announcement-title" className="entry-title">HASIL<br /><span>WAWANCARA.</span></h1>

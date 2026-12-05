@@ -12,6 +12,7 @@ tidak ikut di-install atau menjalankan postinstall Prisma saat deployment utama.
 
 - Halaman publik: `/announcement`, tanpa link tambahan di navbar.
 - Endpoint pencarian: `POST /api/announcement/check`, body JSON `{"name":"Nama Lengkap"}`.
+- Endpoint status: `GET /api/announcement/status`, tanpa mengekspos link grup.
 - Menu superadmin: `/admin-sre/anggota-diterima`, di bawah Data Pendaftar.
 - Kelola nama, divisi, prodi, angkatan; tambah, edit, hapus, cari, filter.
 - Database penerimaan akhir terpisah dari status lolos berkas pada profile.
@@ -22,6 +23,12 @@ tidak ikut di-install atau menjalankan postinstall Prisma saat deployment utama.
   pesan gagal akses, bukan keputusan tidak lolos.
 - Daftar lengkap dan perubahan data hanya tersedia untuk role `super-admin`
   melalui Row Level Security. Publik mendapat hasil satu pencarian nama.
+- Panel **Pengumuman Akhir** di menu Anggota Diterima mengatur link grup WhatsApp
+  dan rilis/tutup hasil wawancara. Link undangan valid wajib diisi sebelum rilis.
+  Link hanya dikirim pada hasil ACCEPTED. Pengumuman yang ditutup tidak dapat
+  dibaca lewat endpoint maupun RPC langsung.
+- Halaman pengumuman memakai status terbaru pada server (tanpa cache). Tab yang
+  sudah terbuka memeriksa ulang status setiap 20 detik dan saat kembali aktif.
 
 ## 1. Jalankan migrasi dan impor data
 
@@ -47,6 +54,22 @@ select public.check_final_acceptance('Nama Tes Tidak Terdaftar');
 
 Hasil pertama ACCEPTED / WEBDEV, kedua NOT_FOUND (jika nama itu tidak terdaftar).
 Untuk hasil REJECTED, uji nama dari tabel registrations yang tidak ada di final_acceptances.
+
+### Kontrol rilis dan link WhatsApp
+
+Setelah migration penerimaan awal, jalankan satu kali:
+
+`apps/backend/supabase/migrations/20261205000001_final_announcement_settings.sql`
+
+Migration ini mempertahankan data anggota dan membuat pengumuman tertutup secara
+default. Login superadmin, buka **Anggota Diterima → Pengumuman Akhir**, isi link
+undangan `https://chat.whatsapp.com/...`, lalu **Simpan link**. Ketika siap,
+klik **Rilis pengumuman** dan konfirmasi. Untuk menutup lagi, klik **Tutup
+pengumuman**. Pengaturan ini terpisah dari pengumuman lolos berkas pada profile.
+
+Sebelum rilis, `check_final_acceptance` mengembalikan UNRELEASED untuk semua
+nama; verifikasi ACCEPTED/REJECTED/NOT_FOUND di atas dilakukan setelah rilis.
+Jangan menggunakan link contoh untuk pengumuman production.
 
 ## 2. Jalankan lokal dengan database aplikasi
 
@@ -132,10 +155,13 @@ link announcement baru. Halaman profile tetap untuk hasil lolos berkas.
   duplikasi, CRUD superadmin, penolakan akses anon dan p-level.
 - Uji HTTP endpoint dan tampilan browser untuk hasil diterima/tidak lolos,
   menggunakan adapter RPC lokal yang menjalankan fungsi asli PostgreSQL.
-- Database aktif belum dimigrasikan dan deployment belum dilakukan.
-- Login dan CRUD lewat UI superadmin pada database aktif perlu dicek setelah
-  migrasi dipasang; pengujian izin dan CRUD lokal dilakukan langsung pada
-  PostgreSQL disposable menggunakan role database yang sesuai.
+- Jalankan migration yang dibutuhkan sebelum deployment kode terkait.
+- Tes kontrol rilis di `tests/final-announcement-settings.sql` mencakup URL wajib,
+  penolakan URL palsu, izin role, penutupan hasil, dan distribusi link hanya ke
+  peserta diterima.
+- CRUD, filter, pencarian, modal, simpan link, rilis dan tutup juga diuji lewat UI
+  lokal dengan adapter Supabase khusus pengujian yang menggunakan PostgreSQL
+  disposable. Tidak ada akun atau data tes yang ditambahkan ke production.
 
 Tes SQL mandiri tersedia di `tests/final-acceptances.sql`. Jalankan hanya di
 database PostgreSQL disposable yang baru, sebagai user yang dapat membuat role.

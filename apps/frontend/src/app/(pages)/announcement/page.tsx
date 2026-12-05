@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import Announcer from "@/app/components/announcement/Announcer";
 import "@/app/components/announcement/announcement.css";
+import { announcementReleaseState } from "@/lib/finalAnnouncementServer";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Pengumuman Akhir SRE PENS 2026/2027",
@@ -8,8 +11,8 @@ export const metadata: Metadata = {
   robots: "noindex, nofollow",
 };
 
-export default function Page() {
-  return <Announcer org={{
+export default async function Page() {
+  return <Announcer initialReleaseState={await announcementReleaseState()} org={{
     name: "Society of Renewable Energy (SRE) PENS",
     short: "SRE PENS",
     title: "Pengumuman Hasil Wawancara",
