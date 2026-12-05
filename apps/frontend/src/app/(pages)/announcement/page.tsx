@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  return <Announcer demo={false} org={{
+  return <Announcer org={{
     name: "Society of Renewable Energy (SRE) PENS",
     short: "SRE PENS",
     title: "Pengumuman Hasil Wawancara",

@@ -1,313 +1,246 @@
 "use client";
+
 import { FormEvent, useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { Poppins } from "next/font/google";
+import localFont from "next/font/local";
 
+const poppins = Poppins({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--announcement-body" });
+const akira = localFont({ src: "../../fonts/Akira.otf", variable: "--announcement-heading", display: "swap" });
 type Org = { name: string; short: string; title: string; period: string; instagram?: string };
-type Res = { name: string; result: "ACCEPTED" | "REJECTED"; division?: string | null; link: string | null; formLink: string | null; isSample: boolean };
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+type Result = { name: string; result: "ACCEPTED" | "REJECTED"; division?: string | null; link?: string | null; formLink?: string | null };
+type Phase = "idle" | "checking" | "sealed" | "revealing" | "result";
+const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
-function Confetti() {
+function Arrow({ back = false }: { back?: boolean }) {
+  return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true" style={back ? { transform: "rotate(180deg)" } : undefined}><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" strokeWidth="1.5" /></svg>;
+}
+
+function EnergyOrbit({ count }: { count?: number }) {
+  const reduced = useReducedMotion();
+  return <div className="energy-orbit" aria-hidden="true">
+    <svg viewBox="0 0 240 240" fill="none">
+      <circle className="orbit-outer" cx="120" cy="120" r="108" stroke="currentColor" strokeDasharray="2 16" />
+      <circle className="orbit-middle" cx="120" cy="120" r="88" stroke="currentColor" strokeDasharray="100 30 6 30" />
+      <circle cx="120" cy="120" r="70" stroke="currentColor" opacity=".2" />
+      <g className="orbit-cross"><path d="M120 0v18M120 222v18M0 120h18M222 120h18" stroke="currentColor" /></g>
+    </svg>
+    <AnimatePresence mode="wait" initial={false}>
+      <motion.span key={count ?? "mark"} initial={{ opacity: 0, y: reduced ? 0 : 16, filter: reduced ? "none" : "blur(5px)" }} animate={{ opacity: 1, y: 0, filter: reduced ? "none" : "blur(0px)" }} exit={{ opacity: 0, y: reduced ? 0 : -16 }} transition={{ duration: reduced ? .01 : .2 }}>
+        {count ?? <svg viewBox="0 0 60 60" fill="none"><path d="M30 4v52M4 30h52M12 12l36 36M12 48l36-36" stroke="currentColor" strokeWidth="1.5" /></svg>}
+      </motion.span>
+    </AnimatePresence>
+  </div>;
+}
+
+function Envelope({ opening }: { opening: boolean }) {
+  return <div className={`decision-envelope ${opening ? "is-opening" : ""}`} aria-hidden="true">
+    <div className="envelope-orbit envelope-orbit--one" />
+    <div className="envelope-orbit envelope-orbit--two" />
+    <div className="envelope-drawing">
+      <div className="envelope-letter"><span /><span /><span /></div>
+      <svg viewBox="0 0 320 200" fill="none">
+        <path d="M1 1h318v198H1z" fill="#012e21" stroke="currentColor" />
+        <path d="m1 199 159-104 159 104" fill="#032f23" stroke="currentColor" />
+        <path d="M1 1v198M319 1v198" stroke="currentColor" />
+      </svg>
+      <svg className="envelope-flap" viewBox="0 0 320 200" fill="none"><path d="m1 1 159 106L319 1Z" fill="#073b2c" stroke="currentColor" /></svg>
+      <div className="envelope-seal"><span>SRE</span></div>
+    </div>
+    <span className="envelope-scan" />
+  </div>;
+}
+
+function Celebration() {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const c = ref.current!, ctx = c.getContext("2d")!;
-    const dpr = window.devicePixelRatio || 1;
-    const W = (c.width = innerWidth * dpr), H = (c.height = innerHeight * dpr);
-    const cols = ["#ffd43b", "#1faa6b", "#c9f3dc", "#ffffff", "#7ee2a8"];
-    const ps = Array.from({ length: 140 }, () => ({
-      x: W / 2, y: H * 0.45, vx: (Math.random() - 0.5) * 22 * dpr, vy: (-Math.random() * 20 - 6) * dpr,
-      s: (6 + Math.random() * 8) * dpr, r: Math.random() * 6, vr: (Math.random() - 0.5) * 0.4, col: cols[(Math.random() * cols.length) | 0]
-    }));
-    let raf = 0; const t0 = performance.now();
-    const tick = (t: number) => {
-      ctx.clearRect(0, 0, W, H);
-      ps.forEach((p) => {
-        p.vy += 0.45 * dpr; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.r += p.vr;
-        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.col; ctx.fillRect(-p.s / 2, -p.s / 3, p.s, p.s * 0.6); ctx.restore();
-      });
-      if (t - t0 < 4500) raf = requestAnimationFrame(tick); else ctx.clearRect(0, 0, W, H);
+    const canvas = ref.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let width = innerWidth, height = innerHeight, raf = 0;
+    const ratio = Math.min(devicePixelRatio || 1, 2);
+    const resize = () => {
+      width = innerWidth; height = innerHeight;
+      canvas.width = width * ratio; canvas.height = height * ratio;
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    resize();
+    window.addEventListener("resize", resize);
+    const colors = ["#fff0aa", "#d2bb70", "#f5f5ef", "#668c72"];
+    const particles = Array.from({ length: innerWidth < 600 ? 100 : 180 }, (_, i) => {
+      const left = i % 2 === 0;
+      return { x: left ? -10 : width + 10, y: height * .66, vx: (left ? 1 : -1) * (3 + Math.random() * 9),
+        vy: -8 - Math.random() * 12, angle: Math.random() * 6, spin: (Math.random() - .5) * .16,
+        size: 3 + Math.random() * 6, delay: Math.floor(i / 60) * 850, color: colors[i % colors.length] };
+    });
+    const start = performance.now();
+    let previous = start;
+    const draw = (now: number) => {
+      const elapsed = now - start;
+      const delta = Math.min((now - previous) / 16.67, 2);
+      previous = now;
+      ctx.clearRect(0, 0, width, height);
+      particles.forEach(p => {
+        if (elapsed < p.delay) return;
+        p.x += p.vx * delta; p.y += p.vy * delta;
+        p.vy += .15 * delta; p.vx *= Math.pow(.994, delta); p.angle += p.spin * delta;
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.angle);
+        ctx.globalAlpha = Math.min(1, Math.max(0, (8500 - elapsed) / 1800));
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
+        ctx.restore();
+      });
+      if (elapsed < 8500) raf = requestAnimationFrame(draw);
+    };
+    raf = requestAnimationFrame(draw);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener("resize", resize); };
   }, []);
-  return <canvas ref={ref} className="confetti" aria-hidden="true" />;
+  return <canvas ref={ref} className="celebration-canvas" aria-hidden="true" />;
 }
 
-const Bolt = () => (
-  <svg viewBox="0 0 24 24" fill="#0a3a2b" aria-hidden="true">
-    <path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z" />
-  </svg>
-);
-
-function WindTurbine({ size = 120, speed = "16s", className = "" }: { size?: number; speed?: string; className?: string }) {
-  return (
-    <div className={`turbine ${className}`} style={{ width: size, height: size * 1.6 }}>
-      <svg viewBox="0 0 100 160" className="turbine-svg" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <polygon points="48,55 52,55 55,160 45,160" fill="currentColor" opacity="0.6" />
-        <circle cx="50" cy="55" r="4.5" fill="currentColor" />
-        <g className="turbine-blades" style={{ transformOrigin: "50px 55px", animationDuration: speed }}>
-          <path d="M50,55 Q52.5,30 50,4 Q47.5,30 50,55" fill="currentColor" opacity="0.9" />
-          <g transform="rotate(120 50 55)">
-            <path d="M50,55 Q52.5,30 50,4 Q47.5,30 50,55" fill="currentColor" opacity="0.9" />
-          </g>
-          <g transform="rotate(240 50 55)">
-            <path d="M50,55 Q52.5,30 50,4 Q47.5,30 50,55" fill="currentColor" opacity="0.9" />
-          </g>
-          <circle cx="50" cy="55" r="2.5" fill="var(--accent)" />
-        </g>
-      </svg>
-    </div>
-  );
-}
-
-function BackgroundDecorations() {
-  return (
-    <div className="bg-decorations" aria-hidden="true">
-      <div className="ambient-orb orb-1" />
-      <div className="ambient-orb orb-2" />
-      <div className="ambient-orb orb-3" />
-      <div className="sparkle sp-1" />
-      <div className="sparkle sp-2" />
-      <div className="sparkle sp-3" />
-      <div className="sparkle sp-4" />
-      <div className="sparkle sp-5" />
-      <div className="turbines-layer">
-        <WindTurbine className="tb-left" size={135} speed="14s" />
-        <WindTurbine className="tb-mid-left" size={85} speed="20s" />
-        <WindTurbine className="tb-mid-right" size={100} speed="17s" />
-        <WindTurbine className="tb-right" size={145} speed="12s" />
-      </div>
-    </div>
-  );
-}
-
-export default function Announcer({ org, demo }: { org: Org; demo: boolean }) {
-  const [phase, setPhase] = useState<"idle" | "counting" | "result">("idle");
+export default function Announcer({ org }: { org: Org }) {
+  const [phase, setPhase] = useState<Phase>("idle");
   const [name, setName] = useState("");
-  const [code, setCode] = useState("");
-  const [needCode, setNeedCode] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [count, setCount] = useState(3);
-  const [res, setRes] = useState<Res | null>(null);
-  const [open, setOpen] = useState(false);
-  const [openCountdown, setOpenCountdown] = useState(5);
-  const head = useRef<HTMLHeadingElement>(null);
+  const [countdown, setCountdown] = useState(4);
+  const [result, setResult] = useState<Result | null>(null);
+  const reducedMotion = useReducedMotion();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const request = useRef<AbortController | null>(null);
+  const generation = useRef(0);
+  const submitting = useRef(false);
 
-  useEffect(() => { if (open) head.current?.focus(); }, [open]);
-
-  // Hitung mundur 5 detik untuk amplop keputusan sebelum terbuka
+  useEffect(() => () => { generation.current++; request.current?.abort(); }, []);
   useEffect(() => {
-    if (phase === "result" && !open) {
-      setOpenCountdown(5);
-      const interval = setInterval(() => {
-        setOpenCountdown((prev) => {
-          if (prev <= 1) {
-            clearInterval(interval);
-            setOpen(true);
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-      return () => clearInterval(interval);
+    if (phase !== "checking") return;
+    const timer = setInterval(() => setCount(value => Math.max(1, value - 1)), 700);
+    return () => clearInterval(timer);
+  }, [phase]);
+  useEffect(() => {
+    if (phase !== "sealed") return;
+    const timer = setInterval(() => setCountdown(value => Math.max(0, value - 1)), 1000);
+    const open = setTimeout(() => setPhase("revealing"), reducedMotion ? 1000 : 4000);
+    return () => { clearInterval(timer); clearTimeout(open); };
+  }, [phase, reducedMotion]);
+  useEffect(() => {
+    if (phase !== "revealing") return;
+    const timer = setTimeout(() => setPhase("result"), reducedMotion ? 50 : 1000);
+    return () => clearTimeout(timer);
+  }, [phase, reducedMotion]);
+  useEffect(() => {
+    if (phase === "result") {
+      window.scrollTo({ top: 0, behavior: "instant" });
+      heading.current?.focus({ preventScroll: true });
     }
-  }, [phase, open]);
+    if (phase === "idle" && notice) input.current?.focus({ preventScroll: true });
+  }, [phase, notice]);
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    const n = name.trim();
-    if (n.length < 2) return setNotice("Tulis nama lengkap minimal 2 karakter.");
-    if (needCode && code.trim().length < 2) return setNotice("Masukkan NRP kamu.");
-    setNotice(null); setPhase("counting");
-    const req = fetch("/api/announcement/check", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: n, code: needCode ? code.trim() : undefined })
-    }).then(async (r) => ({ ok: r.ok, status: r.status, d: await r.json().catch(() => ({})) })).catch(() => null);
-    for (let i = 3; i >= 1; i--) { setCount(i); await sleep(900); }
-    const out = await req;
-    if (!out || !out.ok) {
-      setPhase("idle");
-      return setNotice(out?.status === 429 ? "Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi." : "Koneksi bermasalah. Coba lagi.");
-    }
-    if (out.d.status === "need_code") {
-      setNeedCode(true); setPhase("idle");
-      return setNotice("Ada lebih dari satu peserta dengan nama ini. Masukkan NRP kamu.");
-    }
-    if (out.d.status === "not_found") {
-      setPhase("idle");
-      return setNotice("Data tidak ditemukan. Periksa kembali nama lengkapmu sesuai data pendaftaran, lalu coba lagi.");
-    }
-    setRes({ ...out.d, name: out.d.name || n }); setOpen(false); setPhase("result");
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (submitting.current) return;
+    const fullName = name.trim();
+    if (fullName.length < 2) { setNotice("Tulis nama lengkap minimal 2 karakter."); input.current?.focus(); return; }
+    submitting.current = true;
+    const run = ++generation.current;
+    const controller = new AbortController();
+    request.current = controller;
+    const timeout = setTimeout(() => controller.abort(), 14000);
+    setNotice(null); setCount(3); setResult(null); setPhase("checking");
+    window.scrollTo({ top: 0, behavior: reducedMotion ? "instant" : "smooth" });
+    const started = Date.now();
+    try {
+      const response = await fetch("/api/announcement/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: fullName }), signal: controller.signal });
+      const data = await response.json();
+      await pause(Math.max(0, (reducedMotion ? 150 : 2100) - (Date.now() - started)));
+      if (run !== generation.current) return;
+      if (!response.ok) throw new Error("request failed");
+      if (data.status === "not_found") {
+        setNotice("Data tidak ditemukan. Periksa kembali nama lengkapmu sesuai data pendaftaran, lalu coba lagi.");
+        setPhase("idle"); return;
+      }
+      if (data.result !== "ACCEPTED" && data.result !== "REJECTED") throw new Error("invalid result");
+      setResult({ ...data, name: data.name || fullName });
+      setCountdown(4); setPhase("sealed");
+    } catch {
+      if (run === generation.current) { setNotice("Hasil belum dapat diakses. Periksa koneksimu dan coba kembali."); setPhase("idle"); }
+    } finally { clearTimeout(timeout); if (run === generation.current) submitting.current = false; }
   }
-  function reset() { setPhase("idle"); setName(""); setCode(""); setNeedCode(false); setRes(null); setOpen(false); setNotice(null); }
 
-  return (
-    <div className="final-announcement"><main className="stage">
-      <BackgroundDecorations />
-      <div className="rays" aria-hidden="true" />
+  function reset() {
+    generation.current++; request.current?.abort(); submitting.current = false;
+    setPhase("idle"); setResult(null); setName(""); setNotice(null);
+    window.scrollTo({ top: 0, behavior: reducedMotion ? "instant" : "smooth" });
+  }
 
-      <div className="wrap">
-        {phase === "idle" && (
-          <>
-            {/* Banner Utama SRE */}
-            <div className="hero-banner-wrapper">
-              <div className="hero-banner-frame">
-                <img
-                  src="/sre-banner.jpg"
-                  alt="Society of Renewable Energy"
-                  className="hero-banner-img"
-                  loading="eager"
-                />
-              </div>
-            </div>
+  const transition = { duration: reducedMotion ? .01 : .45 };
+  const panel = { initial: { opacity: 0, y: reducedMotion ? 0 : 18 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: reducedMotion ? 0 : -12 }, transition };
+  const accepted = phase === "result" && result?.result === "ACCEPTED";
 
-            {/* Badge Kategori & Judul */}
-            <div className="badge-tag">
-              <span className="badge-icon">⚡</span>
-              <span>PENGUMUMAN SELEKSI RESMI</span>
-            </div>
-
-            <h1>{org.title}</h1>
-            <p className="sub">{org.period} — Ketik nama lengkapmu untuk melihat hasil akhir wawancara.</p>
-
-            {/* Panel Form Pencarian */}
-            <form className="panel" onSubmit={submit} noValidate>
-              {notice && <p className="notice" role="alert">{notice}</p>}
-
-              <div className="field-group">
-                <label htmlFor="nama">
-                  <span className="label-icon">👤</span> Nama Lengkap
-                </label>
-                <input
-                  id="nama"
-                  className="field"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Masukkan nama lengkap kamu"
-                  autoComplete="name"
-                  maxLength={150}
-                  enterKeyHint="search"
-                />
-              </div>
-
-              {needCode && (
-                <div className="field-group" style={{ marginTop: 14 }}>
-                  <label htmlFor="kode">
-                    <span className="label-icon">🔖</span> NRP
-                  </label>
-                  <input
-                    id="kode"
-                    className="field"
-                    value={code}
-                    onChange={(e) => setCode(e.target.value)}
-                    placeholder="Contoh: 3122500001"
-                    maxLength={30}
-                    autoCapitalize="characters"
-                  />
-                </div>
-              )}
-
-              <button className="btn" type="submit">
-                <span>Lihat Hasil Seleksi</span>
-                <span className="btn-arrow" aria-hidden="true">→</span>
-              </button>
+  return <div className={`final-announcement ${poppins.variable} ${akira.variable} ${reducedMotion ? "reduced-motion" : ""}`}>
+    <section className={`announcement-stage ${accepted ? "is-accepted" : ""}`} aria-label="Pengumuman penerimaan anggota SRE PENS">
+      <div className="announcement-backdrop" aria-hidden="true"><span /><span /><span /></div>
+      {accepted && !reducedMotion && <Celebration />}
+      <div className="announcement-shell">
+        <div className="entry-masthead"><span>SRE PENS / OPEN RECRUITMENT</span><span>2026 — 2027</span></div>
+        <AnimatePresence mode="wait" initial={false}>
+          {phase === "idle" && <motion.section key="entry" className="entry" aria-labelledby="announcement-title" {...panel} onAnimationComplete={() => { if (notice) input.current?.focus({ preventScroll: true }); }}>
+            <header className="entry-header">
+              <p className="entry-eyebrow">PENGUMUMAN AKHIR</p>
+              <h1 id="announcement-title" className="entry-title">HASIL<br /><span>WAWANCARA.</span></h1>
+              <p className="entry-description">Langkah berikutnya dimulai di sini. Masukkan nama lengkapmu untuk melihat hasil penerimaan anggota SRE PENS.</p>
+            </header>
+            <form className="entry-form" onSubmit={submit} noValidate>
+              <div className="entry-label-row"><label htmlFor="nama"><span aria-hidden="true">01 /</span> Nama lengkap</label><span className="entry-required">Sesuai data pendaftaran</span></div>
+              <input ref={input} id="nama" className="entry-input" value={name} onChange={event => setName(event.target.value)} placeholder="Tulis nama lengkapmu" autoComplete="name" maxLength={150} enterKeyHint="search" aria-describedby={notice ? "nama-notice nama-help" : "nama-help"} aria-invalid={notice?.startsWith("Data tidak ditemukan") || undefined} />
+              {notice && <p id="nama-notice" className="entry-notice" role="alert">{notice}</p>}
+              <button className="entry-submit" type="submit"><span>Lihat hasil seleksi</span><Arrow /></button>
+              <p id="nama-help" className="entry-help">Gunakan nama lengkap yang tercantum pada formulir pendaftaran.</p>
             </form>
+          </motion.section>}
 
-            {/* Tips & Informasi Keamanan */}
-            <div className="info-card">
-              <div className="info-row">
-                <span className="info-icon">💡</span>
-                <p><strong>Tips:</strong> Pastikan penulisan nama lengkap persis sesuai formulir pendaftaran.</p>
-              </div>
-            </div>
-          </>
-        )}
+          {phase === "checking" && <motion.section key="checking" className="verification" {...panel} aria-label="Memeriksa data pendaftaran">
+            <div className="step-label"><span>01 / VERIFIKASI DATA</span><span>MOHON TUNGGU</span></div>
+            <div className="verification-visual"><EnergyOrbit count={count} /></div>
+            <p className="entry-eyebrow">MENYIAPKAN PENGUMUMAN UNTUK</p>
+            <h2 className="participant-name">{name.trim()}</h2>
+            <div className="verification-progress" aria-hidden="true"><span /></div>
+            <p className="phase-description" role="status">Mencocokkan nama dengan data pendaftaran.</p>
+          </motion.section>}
 
-        {phase === "counting" && (
-          <div className="count-card" role="status" aria-live="polite">
-            <div className="hero-banner-wrapper" style={{ maxWidth: 280, margin: "0 auto 16px" }}>
-              <div className="hero-banner-frame">
-                <img src="/sre-banner.jpg" alt="SRE" className="hero-banner-img" />
-              </div>
-            </div>
-            <p className="org" style={{ fontSize: "1.05rem" }}>Membuka hasil seleksi untuk</p>
-            <p className="who" style={{ margin: "4px 0 12px" }}>{name.trim()}</p>
-            <div className="count" key={count}>
-              <span aria-label={`Hitung mundur ${count}`}>{count}</span>
-            </div>
-            <p className="sub" style={{ margin: 0, fontSize: "0.85rem" }}>Memverifikasi data pengumuman...</p>
-          </div>
-        )}
+          {(phase === "sealed" || phase === "revealing") && <motion.section key="sealed" className={`sealed ${phase === "revealing" ? "is-revealing" : ""}`} {...panel} aria-label="Buka hasil seleksi">
+            <div className="step-label"><span>02 / SURAT PENGUMUMAN</span><span>UNTUK {result?.name}</span></div>
+            <div className="envelope-visual"><Envelope opening={phase === "revealing"} /></div>
+            <p className="entry-eyebrow">HASIL SELEKSI TELAH TERSEDIA</p>
+            <h2 className="phase-title">SATU LANGKAH<br /><span>LAGI.</span></h2>
+            <p className="phase-description">Perjalananmu sampai di sini. Buka surat untuk melihat hasil akhirnya.</p>
+            <button className="entry-submit" type="button" onClick={() => setPhase("revealing")} disabled={phase === "revealing"}><span>{phase === "revealing" ? "Membuka surat" : "Buka hasil sekarang"}</span><Arrow /></button>
+            <p className="entry-help" role="status">{phase === "revealing" ? "Menampilkan hasil seleksi." : `Surat akan terbuka otomatis dalam ${countdown} detik.`}</p>
+          </motion.section>}
 
-        {phase === "result" && res && (
-          <>
-            {open && res.result === "ACCEPTED" && <Confetti />}
-            <div className={`flip ${open ? "open" : ""}`}>
-              <div className="flip-in">
-                {/* Bagian depan kartu sebelum terbuka (Amplop Resmi) */}
-                <div
-                  className="face front"
-                  aria-hidden={open}
-                  onClick={() => setOpen(true)}
-                  style={{ cursor: "pointer" }}
-                  title="Klik untuk langsung membuka amplop"
-                  role="button"
-                  tabIndex={open ? -1 : 0}
-                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setOpen(true); }}
-                >
-                  <img src="/sre-banner.jpg" alt="" className="front-banner-mini" />
-                  <div className="seal"><Bolt /></div>
-                  <div className="front-title">SURAT KEPUTUSAN HASIL SELEKSI</div>
-                  <div className="front-sub">{org.name}</div>
-                  <span className="tag" style={{ marginTop: 10 }}>{org.period}</span>
-
-                  {/* Indikator Hitung Mundur 5 Detik */}
-                  <div className="envelope-timer">
-                    <span className="envelope-timer-dot" />
-                    <span>Membuka amplop dalam <strong>{openCountdown}</strong> detik...</span>
-                  </div>
-                  <span className="click-hint">Klik kartu untuk langsung membuka</span>
-                </div>
-
-                {/* Bagian isi hasil kelulusan */}
-                <div className={`face back ${res.result === "ACCEPTED" ? "yes" : "no"}`} aria-live="polite" aria-hidden={!open}>
-                  {res.isSample && <span className="tag">DATA CONTOH · BUKAN HASIL RESMI</span>}
-                  <p className="who">{res.name}</p>
-                  {res.result === "ACCEPTED" ? (
-                    <>
-                      <h2 className="big" ref={head} tabIndex={-1}>Selamat, kamu diterima!</h2>
-                      {res.division && (
-                        <div style={{ margin: "10px 0 16px" }}>
-                          <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--ink)", opacity: 0.75, textTransform: "uppercase", letterSpacing: "0.06em", display: "block", marginBottom: 5 }}>
-                            Divisi Diterima
-                          </span>
-                          <span style={{ display: "inline-block", background: "var(--brand)", color: "#fff", fontWeight: 800, padding: "6px 18px", borderRadius: 99, fontSize: "1rem", boxShadow: "0 4px 14px rgba(31,170,107,0.35)" }}>
-                            {res.division}
-                          </span>
-                        </div>
-                      )}
-                      <p>Kamu resmi menjadi bagian dari <strong>{org.name}</strong>. Selamat bergabung dan berkarya bersama untuk energi terbarukan!</p>
-                      {res.link && <a className="btn green" href={res.link} target="_blank" rel="noopener noreferrer">Gabung Grup WhatsApp</a>}
-                      {res.formLink && <a className="btn" style={{ marginTop: 10 }} href={res.formLink} target="_blank" rel="noopener noreferrer">Isi Formulir Lanjutan</a>}
-                      {!res.link && !res.formLink && <p>Panitia akan segera menghubungimu untuk informasi selanjutnya.</p>}
-                    </>
-                  ) : (
-                    <>
-                      <h2 className="big" ref={head} tabIndex={-1}>Maaf, belum beruntung</h2>
-                      <p>Terima kasih banyak sudah berani mendaftar dan meluangkan waktu serta tenaga untuk proses seleksi. Usahamu sangat kami hargai.</p>
-                      <p>Ini bukan akhir. Teruslah belajar, berkembang, dan kami berharap bisa bertemu lagi di kesempatan berikutnya!</p>
-                      {org.instagram && <a className="btn green" href={org.instagram} target="_blank" rel="noopener noreferrer">Ikuti Kegiatan {org.short}</a>}
-                    </>
-                  )}
-                </div>
-              </div>
-            </div>
-            <button className="btn ghost" onClick={reset} style={{ marginTop: 22 }}>
-              ← Cari nama lain
-            </button>
-          </>
-        )}
+          {phase === "result" && result && <motion.section key="result" className={`result-sheet ${accepted ? "result-sheet--accepted" : "result-sheet--rejected"}`} initial="hidden" animate="visible" exit={{ opacity: 0 }} onAnimationComplete={() => heading.current?.focus({ preventScroll: true })} variants={{ hidden: { opacity: 0 }, visible: { opacity: 1, transition: { staggerChildren: reducedMotion ? 0 : .14 } } }}>
+            <motion.div className="step-label result-status" variants={{ hidden: { opacity: 0, y: 12 }, visible: { opacity: 1, y: 0 } }}><span>03 / HASIL AKHIR</span><span>{accepted ? "DITERIMA" : "BELUM DITERIMA"}</span></motion.div>
+            {accepted && <div className="result-emblem" aria-hidden="true"><EnergyOrbit /></div>}
+            <motion.div className="result-title-block" variants={{ hidden: { opacity: 0, y: 24 }, visible: { opacity: 1, y: 0 } }}>
+              <p className="entry-eyebrow">{accepted ? "BABAK BARU DIMULAI" : "TERIMA KASIH TELAH BERPROSES"}</p>
+              <h2 className="phase-title result-title" ref={heading} tabIndex={-1}>{accepted ? <>SELAMAT<br /><span>BERGABUNG.</span></> : <>TETAP<br /><span>BERTUMBUH.</span></>}</h2>
+            </motion.div>
+            <motion.div className="result-identity" variants={{ hidden: { opacity: 0, y: 16 }, visible: { opacity: 1, y: 0 } }}>
+              <span className="detail-label">NAMA LENGKAP</span><p className="participant-name">{result.name}</p>
+              {accepted && result.division && <div className="division-placement"><span className="detail-label">DIVISI PENEMPATAN</span><strong>{result.division}</strong></div>}
+            </motion.div>
+            <motion.div className="result-message" variants={{ hidden: { opacity: 0, y: 16 }, visible: { opacity: 1, y: 0 } }}>
+              {accepted ? <><p>Kamu lolos tahap wawancara dan resmi menjadi bagian dari <strong>{org.name}</strong>.</p><p>Mari bertukar gagasan, berkarya, dan mengambil peran dalam perjalanan energi terbarukan. Informasi selanjutnya akan disampaikan oleh panitia.</p></> : <><p>Saat ini kamu belum terpilih untuk bergabung sebagai anggota {org.short}.</p><p>Terima kasih atas waktu, gagasan, dan semangat yang kamu berikan selama seleksi. Semoga pengalaman ini menjadi bagian berharga dari perjalananmu. Sampai bertemu di kesempatan berikutnya.</p></>}
+              {accepted && result.link && <a className="entry-submit" href={result.link} target="_blank" rel="noopener noreferrer"><span>Gabung grup anggota</span><Arrow /></a>}
+              {accepted && result.formLink && <a className="entry-submit" href={result.formLink} target="_blank" rel="noopener noreferrer"><span>Isi formulir lanjutan</span><Arrow /></a>}
+            </motion.div>
+            <motion.div variants={{ hidden: { opacity: 0 }, visible: { opacity: 1 } }}><button type="button" className="return-link" onClick={reset}><Arrow back /><span>Kembali ke pencarian</span></button></motion.div>
+          </motion.section>}
+        </AnimatePresence>
+        <footer className="entry-footer"><span>Society of Renewable Energy</span><span>PENS · Surabaya</span></footer>
       </div>
-    </main></div>
-  );
+    </section>
+  </div>;
 }
 
