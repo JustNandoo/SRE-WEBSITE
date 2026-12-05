@@ -1,0 +1,27 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Status {
+  ACCEPTED
+  REJECTED
+}
+
+model Participant {
+  id        String   @id @default(cuid())
+  code      String   @unique            // NRP (kode unik peserta)
+  name      String                      // nama sesuai tampilan
+  nameNorm  String                      // nama ternormalisasi untuk pencarian
+  division  String?                     // divisi peserta
+  status    Status
+  isSample  Boolean  @default(false)    // true = data contoh, bukan peserta asli
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([nameNorm])
+}
