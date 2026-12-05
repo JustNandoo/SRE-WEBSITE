@@ -234,6 +234,7 @@ export default function AdminSidebar({ children }: { children: React.ReactNode }
           groupName: "Pendaftaran (Open Recruitment)",
           items: [
             { name: "Data Pendaftar", path: "/admin-sre/pendaftar", icon: FaUserPlus },
+            ...(role === "super-admin" ? [{ name: "Anggota Diterima", path: "/admin-sre/anggota-diterima", icon: FaUsers }] : []),
           ]
         },
         {
